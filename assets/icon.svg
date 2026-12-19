@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1a1234"/>
+      <stop offset=".55" stop-color="#5a2168"/>
+      <stop offset="1" stop-color="#b8306f"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe394"/>
+      <stop offset=".55" stop-color="#ff8f6b"/>
+      <stop offset="1" stop-color="#ff3f8e"/>
+    </linearGradient>
+    <mask id="stripes">
+      <rect width="512" height="512" fill="#fff"/>
+      <rect y="276" width="512" height="8" fill="#000"/>
+      <rect y="300" width="512" height="11" fill="#000"/>
+      <rect y="326" width="512" height="14" fill="#000"/>
+    </mask>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="256" cy="300" r="128" fill="url(#sun)" mask="url(#stripes)"/>
+  <rect y="352" width="512" height="160" fill="#140e28"/>
+  <g fill="#ffb06e" opacity=".7">
+    <rect x="168" y="370" width="176" height="7" rx="3.5"/>
+    <rect x="196" y="392" width="120" height="6" rx="3"/>
+    <rect x="222" y="412" width="68" height="5" rx="2.5"/>
+  </g>
+  <path fill="#fff" d="M372 112 l10 30 l30 10 l-30 10 l-10 30 l-10 -30 l-30 -10 l30 -10 Z"/>
+  <path fill="#fff" opacity=".85" d="M150 150 l6 17 l17 6 l-17 6 l-6 17 l-6 -17 l-17 -6 l17 -6 Z"/>
+</svg>
