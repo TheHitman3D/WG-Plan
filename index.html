@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>WG-Putzplan</title>
-  <meta name="description" content="Wer ist diese Woche dran? Der WG-Putzplan mit Kalender-Erinnerungen.">
+  <meta name="description" content="Wer ist diese Woche dran? Der WG-Putzplan mit Erinnerungen, Tausch und Plan zum Anpassen.">
   <meta name="theme-color" content="#17122b">
   <meta name="color-scheme" content="dark">
   <link rel="manifest" href="manifest.webmanifest">
@@ -21,10 +21,10 @@
 <body>
   <header class="hero">
     <div class="hero-title">
-      <h1>WG-Putzplan <span class="hero-year" id="hero-year">2026</span></h1>
+      <h1><span id="hero-title">WG-Putzplan</span> <span class="hero-year" id="hero-year">2026</span></h1>
       <p>Wöchentliche Aufgaben • Wechsel immer montags</p>
     </div>
-    <aside class="kitchen" aria-label="Küchendienst">
+    <aside class="kitchen" id="notice" aria-label="Hinweis">
       <strong>Küchendienst</strong>
       <span class="kitchen-heart"><b aria-hidden="true">+♥</b> Lucia will appreciate this</span>
       <span>Halte dich bitte an deinen Küchendienst.</span>
@@ -52,6 +52,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6.5 2.5 8 2.5 8h-17S6 15.5 6 9"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>
       <span>Erinnern</span>
     </a>
+    <a href="#anpassen" data-view="anpassen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>
+      <span>Anpassen</span>
+    </a>
   </nav>
 
   <main id="app" tabindex="-1">
@@ -64,6 +68,10 @@
   </footer>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <dialog class="sheet" id="sheet">
+    <div class="sheet-body"></div>
+  </dialog>
 
   <script type="module" src="js/app.js"></script>
 </body>

@@ -1,0 +1,110 @@
+name: Android-App bauen
+
+# Baut die APK bei jeder Änderung an App oder Plan.
+# Auf main wird sie zusätzlich als GitHub-Release veröffentlicht – der Download-Link
+# https://github.com/<owner>/<repo>/releases/latest/download/wg-putzplan.apk
+# zeigt dann immer auf die neueste Version.
+
+on:
+  push:
+    paths:
+      - index.html
+      - css/**
+      - js/**
+      - assets/**
+      - android/**
+      - capacitor.config.json
+      - package.json
+      - package-lock.json
+      - scripts/build.mjs
+      - .github/workflows/android.yml
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      APP_VERSION_CODE: ${{ github.run_number }}
+      APP_VERSION_NAME: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - run: npm ci
+      - run: npm test
+
+      - name: Web-Inhalt in die App kopieren
+        run: |
+          node scripts/build.mjs --app
+          npx cap sync android
+
+      - name: Signatur-Schlüssel bereitstellen
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/wg-putzplan.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/wg-putzplan.jks" >> "$GITHUB_ENV"
+            echo "SIGNED_WITH=release" >> "$GITHUB_ENV"
+          else
+            echo "::warning title=Kein Signatur-Schlüssel::Secret ANDROID_KEYSTORE_BASE64 fehlt – die APK wird mit einem wechselnden Debug-Schlüssel signiert. Updates lassen sich dann nur nach Deinstallation installieren."
+            echo "SIGNED_WITH=debug" >> "$GITHUB_ENV"
+          fi
+
+      - name: APK bauen
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: APK prüfen
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk wg-putzplan.apk
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BUILD_TOOLS/aapt2" dump badging wg-putzplan.apk > badging.txt
+          grep -E "^(package|sdkVersion|targetSdkVersion|application-label|uses-permission):" badging.txt
+          grep -q "android.permission.POST_NOTIFICATIONS" badging.txt || { echo "::error::POST_NOTIFICATIONS fehlt"; exit 1; }
+          if grep -q "SCHEDULE_EXACT_ALARM" badging.txt; then echo "::error::SCHEDULE_EXACT_ALARM sollte entfernt sein"; exit 1; fi
+          "$BUILD_TOOLS/apksigner" verify --print-certs wg-putzplan.apk | head -3
+          ls -l wg-putzplan.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wg-putzplan-${{ env.APP_VERSION_NAME }}
+          path: wg-putzplan.apk
+
+      - name: Als Release veröffentlichen
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="Android-App des WG-Putzplans, Version $APP_VERSION_NAME.
+
+          **Installieren:** \`wg-putzplan.apk\` auf dem Handy herunterladen und öffnen. Beim ersten Mal fragt Android, ob der Browser Apps installieren darf – einmal erlauben.
+
+          **Updates:** genauso – die neue APK über die alte installieren."
+          if [ "$SIGNED_WITH" = "debug" ]; then
+            NOTES="$NOTES
+
+          ⚠️ Mit Debug-Schlüssel signiert: Vor dem Update muss die alte Version deinstalliert werden."
+          fi
+          gh release create "app-v$APP_VERSION_NAME" wg-putzplan.apk \
+            --target "$GITHUB_SHA" \
+            --title "WG-Putzplan App $APP_VERSION_NAME" \
+            --notes "$NOTES" \
+            --latest

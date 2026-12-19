@@ -125,3 +125,83 @@ test('Fehlerhafte Konfiguration wird erkannt', () => {
   assert.throws(() => createSchedule({ ...CONFIG, rotation: ['flow', 'erik', 'yanic'] }), /yanic/);
   assert.throws(() => createSchedule({ ...CONFIG, overrides: [{ date: '2027-01-01', task: 'abwasch', person: 'flow' }] }), /abwasch/);
 });
+
+// ------------------------------------------------------------ Plan anpassen
+
+const LUCIA = { id: 'lucia', name: 'Lucia', color: '#ff9ecf' };
+const names = (wk) => wk.assignments.map((a) => a.person.name);
+
+test('Änderung ab einem Montag: neue Person, Wochen davor bleiben gleich', () => {
+  const s = createSchedule({
+    ...CONFIG,
+    people: [...CONFIG.people, LUCIA],
+    changes: [{ from: '2027-03-01', rotation: ['erik', 'jannik', 'flow', 'lucia'] }],
+  });
+  assert.deepEqual(names(s.week(fromYMD(2027, 2, 22))), ['Flow', 'Erik', 'Jannik']);
+  assert.deepEqual(names(s.week(fromYMD(2027, 3, 1))), ['Erik', 'Jannik', 'Flow']); // wie bisher
+  assert.deepEqual(names(s.week(fromYMD(2027, 3, 8))), ['Jannik', 'Flow', 'Lucia']); // Erik hat frei
+  assert.deepEqual(names(s.week(fromYMD(2027, 3, 15))), ['Flow', 'Lucia', 'Erik']);
+  // Bad: nahtlos weiter (März Jannik wie bisher), dann in der neuen Reihenfolge
+  assert.equal(s.bath(2027, 2).person.name, 'Erik');
+  assert.equal(s.bath(2027, 3).person.name, 'Jannik');
+  assert.equal(s.bath(2027, 4).person.name, 'Flow');
+  assert.equal(s.bath(2027, 5).person.name, 'Lucia');
+  assert.equal(s.bath(2027, 6).person.name, 'Erik');
+  assert.deepEqual(s.activePeople(fromYMD(2027, 1, 1)).map((p) => p.id), ['flow', 'erik', 'jannik', 'lucia']);
+});
+
+test('Änderung mit festem Bad-Start und ohne eine Person (Auszug)', () => {
+  const s = createSchedule({
+    ...CONFIG,
+    changes: [{ from: '2027-01-04', rotation: ['flow', 'erik'], bathAnchor: { month: '2027-01', person: 'erik' } }],
+  });
+  assert.deepEqual(names(s.week(fromYMD(2027, 1, 4))), ['Flow', 'Erik', 'Flow']);
+  assert.deepEqual(names(s.week(fromYMD(2027, 1, 11))), ['Erik', 'Flow', 'Erik']);
+  assert.equal(s.bath(2026, 12).person.name, 'Jannik');
+  assert.equal(s.bath(2027, 1).person.name, 'Erik');
+  assert.equal(s.bath(2027, 2).person.name, 'Flow');
+  assert.deepEqual(s.activePeople(fromYMD(2027, 2, 1)).map((p) => p.id), ['flow', 'erik']);
+  assert.deepEqual(s.activePeople(fromYMD(2026, 12, 21)).map((p) => p.id), ['flow', 'erik', 'jannik']);
+});
+
+test('Aufgaben mit from/until gelten nur in ihrem Zeitraum', () => {
+  const s = createSchedule({
+    ...CONFIG,
+    tasks: [
+      ...CONFIG.tasks.map((t) => (t.id === 'muell' ? { ...t, until: '2027-02-01' } : t)),
+      { id: 'pflanzen', short: 'Pflanzen', name: 'Pflanzen gießen', emoji: '🪴', from: '2027-01-04' },
+    ],
+  });
+  assert.deepEqual(s.week(fromYMD(2026, 12, 28)).tasks.map((t) => t.id), ['saub', 'spueler', 'muell']);
+  assert.deepEqual(names(s.week(fromYMD(2027, 1, 4))), ['Jannik', 'Flow', 'Erik', 'Jannik']);
+  assert.deepEqual(s.week(fromYMD(2027, 2, 1)).tasks.map((t) => t.id), ['saub', 'spueler', 'pflanzen']);
+  assert.deepEqual(s.tasksBetween(fromYMD(2027, 1, 1), fromYMD(2027, 2, 28)).map((t) => t.id), ['saub', 'spueler', 'muell', 'pflanzen']);
+});
+
+test('Entfällt: Override ohne Person', () => {
+  const s = createSchedule({ ...CONFIG, overrides: [{ date: '2026-12-28', task: 'muell', person: null, note: 'Alle weg' }] });
+  const wk = s.week(fromYMD(2026, 12, 28));
+  assert.equal(wk.assignments[2].person.id, '-');
+  assert.equal(wk.assignments[2].regular.name, 'Flow');
+  assert.ok(!s.upcomingFor('flow', fromYMD(2026, 12, 28), 1).some((i) => i.task.id === 'muell'));
+});
+
+test('Bad lässt sich abschalten', () => {
+  const s = createSchedule({ ...CONFIG, bath: { ...CONFIG.bath, enabled: false } });
+  assert.equal(s.bath(2026, 12).active, false);
+  assert.equal(s.bathOn(fromYMD(2026, 12, 28)), null);
+  assert.ok(s.upcomingFor('jannik', fromYMD(2026, 12, 21), 8).every((i) => i.kind === 'task'));
+});
+
+test('Mehr Aufgaben als Personen: jemand macht zwei', () => {
+  const s = createSchedule({ ...CONFIG, rotation: ['flow', 'erik'], bathAnchor: { month: '2026-12', person: 'erik' } });
+  assert.deepEqual(names(s.week(fromYMD(2026, 12, 21))), ['Flow', 'Erik', 'Flow']);
+  assert.deepEqual(names(s.week(fromYMD(2026, 12, 28))), ['Erik', 'Flow', 'Erik']);
+});
+
+test('Fehler in Änderungen werden erkannt', () => {
+  assert.throws(() => createSchedule({ ...CONFIG, rotation: ['flow', 'flow', 'erik'] }), /doppelt/);
+  assert.throws(() => createSchedule({ ...CONFIG, changes: [{ from: '2027-01-05', rotation: ['flow'] }] }), /Montag/);
+  assert.throws(() => createSchedule({ ...CONFIG, changes: [{ from: '2026-12-14', rotation: ['flow'] }] }), /vor dem Start/);
+  assert.throws(() => createSchedule({ ...CONFIG, changes: [{ from: '2027-01-04', rotation: [] }] }), /mindestens eine/);
+});
