@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="wg_background">#17122B</color>
+    <color name="colorPrimary">#17122B</color>
+    <color name="colorPrimaryDark">#17122B</color>
+    <color name="colorAccent">#FF5FA2</color>
+</resources>

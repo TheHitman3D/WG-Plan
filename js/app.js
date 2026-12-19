@@ -1,17 +1,30 @@
-import { CONFIG } from './config.js';
+import { CONFIG as BUNDLED_CONFIG } from './config.js';
 import { createSchedule } from './schedule.js';
 import { buildCalendar } from './ics.js';
 import { addMonths, daysInMonth, fromYMD, localToday, mondayOf, toYMD, weekday } from './dates.js';
-import { MONTHS, WEEKDAYS, WEEKDAYS_LONG, formatDayLong, formatRange, relDays } from './format.js';
+import { MONTHS, WEEKDAYS, WEEKDAYS_LONG, formatDay, formatDayLong, formatRange, relDays } from './format.js';
+import {
+  cachedConfig,
+  fetchConfig,
+  handleBackButton,
+  isNativeApp,
+  sendTestNotification,
+  setRemindersWanted,
+  syncReminders,
+} from './native.js';
 
-const schedule = createSchedule(CONFIG);
+const NATIVE = isNativeApp(); // läuft in der Android-App?
 const VIEWS = ['heute', 'monat', 'jahr', 'erinnern'];
 const ME_KEY = 'wg-putzplan:me';
 const ACCENTS = ['var(--pink)', 'var(--peach)', 'var(--teal)']; // Jan–Apr, Mai–Aug, Sep–Dez
-const startMonth = toYMD(schedule.startDay);
+
+// In der App kann die Konfiguration zur Laufzeit von der Webseite aktualisiert werden.
+let CONFIG = BUNDLED_CONFIG;
+let schedule = createSchedule(CONFIG);
+let startMonth = toYMD(schedule.startDay);
 
 const app = document.getElementById('app');
-const state = { today: localToday(), me: readMe(), feedsOnline: null, lastView: null };
+const state = { today: localToday(), me: readMe(), feedsOnline: null, lastView: null, reminders: null };
 
 // ---------------------------------------------------------------- Helfer
 
@@ -68,6 +81,7 @@ function bathsInWeek(wk) {
 }
 
 function appUrl() {
+  if (NATIVE) return CONFIG.siteUrl ?? '';
   return /^https?:$/.test(location.protocol) ? location.href.split('#')[0] : '';
 }
 
@@ -322,9 +336,9 @@ function renderYear(arg) {
     <section class="year-view">
       ${pager(`#jahr/${y - 1}`, y - 1 < startMonth.y, `<h2>Jahr ${y}</h2>`, `#jahr/${y + 1}`, 'Jahr')}
       <div class="year-grid${cards.filter(Boolean).length === 1 ? ' single' : ''}">${cards.join('')}</div>
-      <div class="actions">
+      ${NATIVE ? '' : `<div class="actions">
         <button type="button" class="btn" data-action="print">🖨️ Drucken / als PDF</button>
-      </div>
+      </div>`}
     </section>`;
   return y;
 }
@@ -343,7 +357,7 @@ function reminderSummary() {
 }
 
 function feedUrls(id) {
-  const https = new URL(`ics/${id}.ics`, location.href).href;
+  const https = new URL(`ics/${id}.ics`, NATIVE ? CONFIG.siteUrl : location.href).href;
   const webcal = https.replace(/^https?:/, 'webcal:');
   const google = `https://calendar.google.com/calendar/render?cid=${encodeURIComponent(webcal)}`;
   return { https, webcal, google };
@@ -363,40 +377,115 @@ function feedCard({ id, title, subtitle, color, person }) {
         <a class="btn btn-primary" href="${esc(urls.webcal)}"${off}>📅 Kalender abonnieren</a>
         <a class="btn" href="${esc(urls.google)}" target="_blank" rel="noopener"${off}>Google Kalender</a>
         <button type="button" class="btn" data-action="copy-link" data-url="${esc(urls.https)}"${state.feedsOnline === false ? ' disabled' : ''}>🔗 Link kopieren</button>
-        <button type="button" class="btn btn-ghost" data-action="download" data-person="${person ? person.id : ''}">⬇️ .ics-Datei laden</button>
+        ${NATIVE ? '' : `<button type="button" class="btn btn-ghost" data-action="download" data-person="${person ? person.id : ''}">⬇️ .ics-Datei laden</button>`}
       </div>
+    </article>`;
+}
+
+function formatNext(notification) {
+  const at = new Date(notification.schedule.at);
+  const time = `${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`;
+  return `${formatDay(localToday(at))}, ${time} Uhr`;
+}
+
+/** In der App: Status und Schalter für die Handy-Benachrichtigungen. */
+function notifyCard() {
+  const me = schedule.person(state.me);
+  const r = reminderSummary();
+  const s = state.reminders;
+  let status;
+  let buttons = '';
+
+  if (!me) {
+    status = '👤 Wähl zuerst unter „Heute“ deinen Namen aus – dann weiß die App, woran sie dich erinnern soll.';
+    buttons = '<a class="btn btn-primary" href="#heute">Zu „Heute“</a>';
+  } else if (!s || s.status === 'busy') {
+    status = 'Einen Moment …';
+  } else if (s.status === 'on') {
+    status = `✅ <b>Aktiv für ${esc(me.name)}.</b>${s.next ? ` Nächste Erinnerung: ${formatNext(s.next)} – ${esc(s.next.title)}` : ''}`;
+    buttons = `<button type="button" class="btn" data-action="notify-test">🔔 Test-Benachrichtigung</button>
+      <button type="button" class="btn btn-ghost" data-action="notify-off">Ausschalten</button>`;
+  } else if (s.status === 'no-permission') {
+    status = '⚠️ Benachrichtigungen sind für die App blockiert. Erlaube sie unter <b>Einstellungen → Apps → WG-Putzplan → Benachrichtigungen</b> und tippe dann auf „Erneut versuchen“.';
+    buttons = '<button type="button" class="btn btn-primary" data-action="notify-on">Erneut versuchen</button>';
+  } else if (s.status === 'error') {
+    status = '⚠️ Die Erinnerungen konnten nicht eingerichtet werden.';
+    buttons = '<button type="button" class="btn btn-primary" data-action="notify-on">Erneut versuchen</button>';
+  } else {
+    status = s.status === 'off' ? '🔕 Erinnerungen sind ausgeschaltet.' : '🔔 Noch nicht eingeschaltet.';
+    buttons = '<button type="button" class="btn btn-primary" data-action="notify-on">🔔 Erinnerungen einschalten</button>';
+  }
+
+  return `
+    <article class="notify-card" style="--c:${me ? me.color : 'var(--teal)'}">
+      <h3>Benachrichtigungen</h3>
+      <p>Die App erinnert dich <b>${esc(r.weekly)}</b> an deine Aufgabe für die Woche – und beim Bad <b>${esc(r.bath)}</b>.
+        Ein Tausch im Plan wird automatisch übernommen.</p>
+      <p class="notify-status">${status}</p>
+      ${buttons ? `<div class="feed-actions">${buttons}</div>` : ''}
+    </article>`;
+}
+
+/** Auf der Webseite: Download der Android-App. */
+function appCard() {
+  if (!CONFIG.apkUrl) return '';
+  const android = /Android/i.test(navigator.userAgent);
+  return `
+    <article class="notify-card app-card">
+      <h3>📱 Android-App</h3>
+      <p>Mit echten Handy-Benachrichtigungen – ganz ohne Kalender-Abo.${android ? '' : ' <span class="muted">(nur für Android)</span>'}</p>
+      <div class="feed-actions"><a class="btn btn-primary" href="${esc(CONFIG.apkUrl)}">⬇️ App herunterladen (APK)</a></div>
+      <p class="muted small">Beim ersten Mal fragt Android, ob dein Browser Apps installieren darf: einmal erlauben, dann „Installieren“.
+        Updates installierst du genauso über diesen Knopf.</p>
     </article>`;
 }
 
 function renderRemind() {
   const people = [...schedule.people].sort((a, b) => (b.id === state.me) - (a.id === state.me));
   const r = reminderSummary();
+  const feeds = `
+      <div class="feed-grid">
+        ${people.map((p) => feedCard({ id: p.id, person: p, color: p.color, subtitle: 'Persönlich · mit Erinnerungen' })).join('')}
+        ${feedCard({ id: 'all', title: 'Ganze WG', color: 'var(--teal)', subtitle: 'Alle Aufgaben · ohne Erinnerungen' })}
+      </div>`;
 
+  if (NATIVE) {
+    app.innerHTML = `
+      <section class="remind">
+        <div class="intro"><h2>Erinnerungen</h2></div>
+        ${notifyCard()}
+        <div class="section-head"><h3>Lieber im Kalender?</h3></div>
+        <p class="muted">Du kannst deinen Plan zusätzlich als Kalender abonnieren, z.&nbsp;B. mit der App <b>ICSx⁵</b>: „Link kopieren“ → in ICSx⁵ auf <b>+</b> → einfügen.</p>
+        ${feeds}
+      </section>`;
+    return toYMD(Math.max(state.today, schedule.startDay)).y;
+  }
+
+  const android = /Android/i.test(navigator.userAgent);
   app.innerHTML = `
     <section class="remind">
       <div class="intro">
         <h2>Erinnerungen aufs Handy</h2>
-        <p>Kein Login, keine extra Putzplan-App: Abonnier deinen persönlichen Plan einfach als Kalender. Dein Handy meldet sich dann
-          <b>${esc(r.weekly)}</b> mit deiner Aufgabe für die Woche – und wenn du mit dem Bad dran bist <b>${esc(r.bath)}</b>.
-          Ändert sich der Plan (z.&nbsp;B. durch einen Tausch), aktualisiert sich das Abo von selbst.</p>
+        <p>Dein Handy meldet sich <b>${esc(r.weekly)}</b> mit deiner Aufgabe für die Woche – und wenn du mit dem Bad dran bist <b>${esc(r.bath)}</b>.
+          Mit <b>Android</b> geht das am einfachsten über die App. Mit dem <b>iPhone</b> (oder wenn du lieber deinen Kalender nutzt)
+          abonnierst du deinen persönlichen Plan als Kalender. Ändert sich der Plan (z.&nbsp;B. durch einen Tausch), aktualisieren sich App und Abo von selbst.</p>
       </div>
+      ${android ? appCard() : ''}
       ${state.feedsOnline === false ? '<div class="banner warn">Die Abo-Links funktionieren, sobald der Plan online ist (GitHub Pages). Bis dahin kannst du die .ics-Datei laden und importieren.</div>' : ''}
-      <div class="feed-grid">
-        ${people.map((p) => feedCard({ id: p.id, person: p, color: p.color, subtitle: 'Persönlich · mit Erinnerungen' })).join('')}
-        ${feedCard({ id: 'all', title: 'Ganze WG', color: 'var(--teal)', subtitle: 'Alle Aufgaben · ohne Erinnerungen' })}
-      </div>
+      ${feeds}
+      ${android ? '' : appCard()}
 
       <details class="howto" open>
         <summary>So geht's</summary>
         <h4>📱 iPhone / iPad</h4>
         <p>„Kalender abonnieren“ antippen → <b>Abonnieren</b> bestätigen. Achte darauf, dass bei „Hinweise entfernen“ <b>nichts</b> aktiv ist – sonst kommen keine Erinnerungen.</p>
         <h4>🤖 Android</h4>
-        <p>Am zuverlässigsten mit der kostenlosen App <b>ICSx⁵</b> (Play Store / F-Droid): „Link kopieren“ → in ICSx⁵ auf <b>+</b> → Link einfügen. Danach steht der Plan in deinem normalen Kalender, inklusive Erinnerungen.</p>
+        <p>Am besten die <b>Android-App</b> installieren. Alternativ als Kalender: kostenlose App <b>ICSx⁵</b> (Play Store / F-Droid) → „Link kopieren“ → in ICSx⁵ auf <b>+</b> → Link einfügen.</p>
         <h4>📆 Google Kalender</h4>
         <p>Am besten am Computer auf „Google Kalender“ klicken → <b>Hinzufügen</b>. Google übernimmt die Erinnerungen aus Abos meistens nicht – stell in den Einstellungen des Kalenders eine Benachrichtigung für ganztägige Termine ein (z.&nbsp;B. „am selben Tag um 9:00“).</p>
         <h4>⬇️ .ics-Datei</h4>
         <p>Importiert die nächsten 12 Monate auf einmal. Spätere Änderungen kommen so aber nicht an – das Abo ist besser.</p>
-        <h4>🏠 Als App auf den Homescreen</h4>
+        <h4>🏠 Als Web-App auf den Homescreen</h4>
         <p>iPhone: in Safari <b>Teilen → Zum Home-Bildschirm</b>. Android: im Chrome-Menü <b>App installieren</b>.</p>
       </details>
     </section>`;
@@ -475,11 +564,81 @@ function downloadICS(personId) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+// ---------------------------------------------------------------- Android-App: Erinnerungen & Konfiguration
+
+function isValidConfig(config) {
+  try {
+    createSchedule(config);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function applyConfig(config) {
+  CONFIG = config;
+  schedule = createSchedule(config);
+  startMonth = toYMD(schedule.startDay);
+  if (!schedule.person(state.me)) state.me = null;
+}
+
+const REMINDER_TOASTS = {
+  on: '🔔 Erinnerungen sind an',
+  off: '🔕 Erinnerungen sind aus',
+  ask: 'Ohne Erlaubnis keine Erinnerungen',
+  'no-permission': 'Benachrichtigungen sind blockiert',
+  error: 'Das hat nicht geklappt',
+};
+
+async function refreshReminders({ ask = false, announce = false } = {}) {
+  if (!NATIVE) return;
+  state.reminders = { status: 'busy' };
+  if (route().view === 'erinnern') render();
+  try {
+    state.reminders = await syncReminders(schedule, state.me, { ask });
+  } catch (err) {
+    console.error('Erinnerungen:', err);
+    state.reminders = { status: 'error' };
+  }
+  if (route().view === 'erinnern') render();
+  if (announce && REMINDER_TOASTS[state.reminders.status]) toast(REMINDER_TOASTS[state.reminders.status]);
+}
+
+let lastConfigCheck = 0;
+async function updateConfigFromWeb() {
+  if (!NATIVE || !CONFIG.siteUrl || Date.now() - lastConfigCheck < 10 * 60_000) return;
+  lastConfigCheck = Date.now();
+  const fresh = await fetchConfig(CONFIG.siteUrl, isValidConfig);
+  if (!fresh) return;
+  applyConfig(fresh);
+  renderStatic();
+  render();
+  await refreshReminders();
+}
+
 const actions = {
   me(el) {
     const id = el.dataset.person;
     saveMe(state.me === id ? null : id);
     render();
+    // In der App: direkt nach Erlaubnis fragen und Erinnerungen einplanen
+    if (NATIVE) refreshReminders({ ask: Boolean(state.me), announce: Boolean(state.me) });
+  },
+  async 'notify-on'() {
+    setRemindersWanted(true);
+    await refreshReminders({ ask: true, announce: true });
+  },
+  async 'notify-off'() {
+    setRemindersWanted(false);
+    await refreshReminders({ announce: true });
+  },
+  async 'notify-test'() {
+    try {
+      const ok = await sendTestNotification();
+      toast(ok ? 'Kommt in ein paar Sekunden …' : 'Benachrichtigungen sind blockiert');
+    } catch {
+      toast('Das hat nicht geklappt');
+    }
   },
   async 'copy-week'(el) {
     const ok = await copyText(weekText(schedule.week(Number(el.dataset.week))));
@@ -522,18 +681,40 @@ async function checkFeeds() {
 
 window.addEventListener('hashchange', render);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && localToday() !== state.today) render();
+  if (document.visibilityState !== 'visible') return;
+  if (localToday() !== state.today) {
+    render();
+    refreshReminders(); // Erinnerungs-Fenster ein Stück weiterschieben
+  }
+  updateConfigFromWeb();
 });
 setInterval(() => {
   if (localToday() !== state.today) render();
 }, 60_000);
 
-renderStatic();
-render();
-checkFeeds().then(() => {
-  if (route().view === 'erinnern') render();
-});
+async function start() {
+  if (NATIVE) {
+    document.documentElement.classList.add('native');
+    handleBackButton();
+    const cached = await cachedConfig();
+    if (cached && isValidConfig(cached)) applyConfig(cached);
+    state.feedsOnline = true;
+  }
 
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  renderStatic();
+  render();
+
+  if (NATIVE) {
+    await refreshReminders();
+    await updateConfigFromWeb();
+    return;
+  }
+
+  await checkFeeds();
+  if (route().view === 'erinnern') render();
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
 }
+
+start();

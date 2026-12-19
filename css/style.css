@@ -501,3 +501,24 @@ main:focus { outline: none; }
   .chip.is-me { outline: none; box-shadow: none; }
   .legend-footer { max-width: none; padding: 6px 0 0; font-size: 9px; }
 }
+
+/* ------------------------------------------------------------ Android-App: Benachrichtigungen & Download */
+.notify-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 18px;
+  background:
+    radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--c, var(--teal)) 26%, transparent), transparent 60%),
+    var(--panel);
+  border: 1px solid color-mix(in srgb, var(--c, var(--teal)) 45%, transparent);
+  border-radius: 18px;
+}
+.notify-card h3 { margin: 0; font: 400 28px/1 var(--display); letter-spacing: 0.5px; text-transform: uppercase; }
+.notify-card p { max-width: 760px; margin: 0; color: #ddd5f2; }
+.notify-card .notify-status { padding: 10px 12px; color: var(--text); background: rgba(255, 255, 255, 0.05); border-radius: 10px; }
+.notify-card .feed-actions { max-width: 520px; }
+.app-card { --c: #3ddc84; }
+.small { font-size: 13px; }
+.remind > .muted { max-width: 760px; margin: -4px 0 0; }

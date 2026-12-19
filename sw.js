@@ -1,7 +1,7 @@
 // Service Worker: Die App funktioniert auch offline (z. B. im Keller beim Müll 🗑️).
 // Strategie: erst Netz (immer aktuell), bei Funkloch aus dem Cache.
 
-const CACHE = 'wg-putzplan-v1';
+const CACHE = 'wg-putzplan-v2';
 const SHELL = [
   './',
   'index.html',
@@ -12,6 +12,7 @@ const SHELL = [
   'js/dates.js',
   'js/format.js',
   'js/ics.js',
+  'js/native.js',
   'js/schedule.js',
   'assets/hero.svg',
   'assets/icon.svg',

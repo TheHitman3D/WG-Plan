@@ -1,0 +1,17 @@
+{
+  "appId": "io.github.thehitman3d.wgputzplan",
+  "appName": "WG-Putzplan",
+  "webDir": "www",
+  "backgroundColor": "#17122b",
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_putzplan",
+      "iconColor": "#FF5FA2"
+    },
+    "SystemBars": {
+      "insetsHandling": "native",
+      "initialViewportFitValueHint": "cover",
+      "style": "DARK"
+    }
+  }
+}

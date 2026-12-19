@@ -39,6 +39,11 @@ export const CONFIG = {
     ],
   },
 
+  // Wo der Plan online liegt. Die Android-App lädt von dort die aktuelle
+  // Version dieser Datei – ein Tausch kommt so ohne App-Update aufs Handy.
+  siteUrl: 'https://thehitman3d.github.io/WG-Plan/',
+  apkUrl: 'https://github.com/TheHitman3D/WG-Plan/releases/latest/download/wg-putzplan.apk',
+
   // Tausch / Vertretung: überschreibt einzelne Einträge des Plans.
   // `date` = irgendein Tag der betroffenen Woche (beim Bad: des Monats).
   // Beispiel:

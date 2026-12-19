@@ -2,7 +2,7 @@
   "name": "wg-putzplan",
   "version": "1.0.0",
   "private": true,
-  "description": "WG-Putzplan als Web-App mit Kalender-Erinnerungen",
+  "description": "WG-Putzplan als Web-App und Android-App mit Erinnerungen",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -10,7 +10,17 @@
   "scripts": {
     "test": "node --test \"test/*.test.mjs\"",
     "build": "node scripts/build.mjs",
+    "build:app": "node scripts/build.mjs --app && cap sync android",
     "dev": "node scripts/serve.mjs .",
     "preview": "node scripts/build.mjs && node scripts/serve.mjs _site"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/local-notifications": "^9.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
   }
 }
