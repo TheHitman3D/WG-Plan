@@ -4,7 +4,8 @@ Der Putzplan der WG als Web-App – statt angepinntem Bild im Gruppenchat.
 
 - **Heute:** Wer ist diese Woche mit was dran? Wähl deinen Namen aus und du siehst sofort *deine* Aufgaben, das nächste Bad und die kommenden Wochen.
 - **Monat / Jahr:** Die Übersicht wie auf dem Poster – inkl. Druckansicht (A4 quer, als PDF speicherbar).
-- **Erinnern:** Persönlicher Kalender zum Abonnieren. Das Handy erinnert dann montags um 9:00 an die Aufgabe der Woche und ans Bad (erster Tag 9:00, letzter Tag 18:00). Kein Login, kein Server, keine Putzplan-App nötig.
+- **Erinnern:** Persönlicher Kalender zum Abonnieren. Das Handy erinnert dann montags um 9:00 an die Aufgabe der Woche und ans Bad (erster Tag 9:00, letzter Tag 18:00). Kein Login, kein Server nötig.
+- **Android-App:** Dieselbe App als APK mit echten Handy-Benachrichtigungen – Name wählen, fertig. Download: **[wg-putzplan.apk](https://github.com/TheHitman3D/WG-Plan/releases/latest/download/wg-putzplan.apk)**
 - **Wochenplan teilen:** Ein Tipp kopiert den Plan der Woche als Text für WhatsApp.
 - Installierbar auf dem Homescreen und funktioniert auch offline.
 
@@ -41,7 +42,7 @@ Alles Wichtige steht in [`js/config.js`](js/config.js):
 
 ## Entwickeln
 
-Keine Abhängigkeiten, nur Node ≥ 20.
+Die Web-App hat keine Abhängigkeiten, Node ≥ 20 reicht (`npm ci` braucht man nur für die Android-App).
 
 ```bash
 npm test          # Plan-Logik und Kalender-Export prüfen
@@ -55,7 +56,47 @@ npm run preview   # fertige Seite inkl. Kalender-Abos bauen und starten
 | `js/schedule.js` | Wer ist wann dran (Rotation, Bad, Tausch) |
 | `js/ics.js` | Kalender-Export (.ics mit Erinnerungen) |
 | `js/app.js` | Oberfläche |
-| `scripts/build.mjs` | baut `_site/` inkl. `ics/all.ics`, `ics/<name>.ics` |
+| `js/native.js` | Android: Benachrichtigungen, Zurück-Taste, Plan-Updates |
+| `scripts/build.mjs` | baut `_site/` inkl. `ics/all.ics`, `ics/<name>.ics` (mit `--app`: `www/` für die Android-App) |
+| `android/` | Android-Projekt (Capacitor) |
+
+## Android-App
+
+**Download:** https://github.com/TheHitman3D/WG-Plan/releases/latest/download/wg-putzplan.apk
+
+Installieren: Link am Handy öffnen → herunterladen → öffnen. Beim ersten Mal fragt Android, ob der Browser „Apps aus unbekannten Quellen“ installieren darf – einmal erlauben. Danach in der App den eigenen Namen wählen und Benachrichtigungen erlauben.
+
+- Die Erinnerungen plant die App direkt auf dem Handy (ein Jahr im Voraus, auch ohne Internet). Uhrzeiten und Texte kommen aus `reminders` in `js/config.js`.
+- Tausch-Einträge (`overrides`) holt sich die App beim Öffnen von der Webseite – dafür muss keine neue APK installiert werden.
+- Jeder Push auf `main`, der die App betrifft, baut über `.github/workflows/android.yml` eine neue APK und veröffentlicht sie als Release. Der Link oben zeigt immer auf die neueste Version.
+
+### Signatur-Schlüssel (einmalig)
+
+Damit sich neue Versionen über die alte installieren lassen, muss jede APK mit demselben Schlüssel signiert sein. Dafür im Repo unter **Settings → Secrets and variables → Actions** zwei Secrets anlegen:
+
+| Secret | Inhalt |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | der Keystore (`.jks`), base64-kodiert |
+| `ANDROID_KEYSTORE_PASSWORD` | dessen Passwort |
+
+Der Schlüssel-Alias muss `wgputzplan` heißen. Ohne Secrets baut der Workflow trotzdem, signiert aber mit einem wechselnden Debug-Schlüssel – dann muss man vor jedem Update die alte App deinstallieren.
+
+Eigenen Schlüssel erzeugen:
+
+```bash
+keytool -genkeypair -keystore wg-putzplan.jks -storetype PKCS12 -alias wgputzplan -keyalg EC -groupname secp256r1 -validity 10000 -dname "CN=WG-Putzplan, O=WG"
+base64 -w0 wg-putzplan.jks
+```
+
+### Lokal bauen
+
+Braucht Node ≥ 24, JDK 21 und das Android-SDK.
+
+```bash
+npm ci
+npm run build:app                      # www/ bauen und ins Android-Projekt kopieren
+cd android && ./gradlew assembleDebug  # → app/build/outputs/apk/debug/
+```
 
 ## Online stellen (GitHub Pages)
 
