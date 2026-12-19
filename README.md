@@ -2,10 +2,13 @@
 
 Der Putzplan der WG als Web-App – statt angepinntem Bild im Gruppenchat.
 
-- **Heute:** Wer ist diese Woche mit was dran? Wähl deinen Namen aus und du siehst sofort *deine* Aufgaben, das nächste Bad und die kommenden Wochen.
-- **Monat / Jahr:** Die Übersicht wie auf dem Poster – inkl. Druckansicht (A4 quer, als PDF speicherbar).
-- **Erinnern:** Persönlicher Kalender zum Abonnieren. Das Handy erinnert dann montags um 9:00 an die Aufgabe der Woche und ans Bad (erster Tag 9:00, letzter Tag 18:00). Kein Login, kein Server nötig.
-- **Android-App:** Dieselbe App als APK mit echten Handy-Benachrichtigungen – Name wählen, fertig. Download: **[wg-putzplan.apk](https://github.com/TheHitman3D/WG-Plan/releases/latest/download/wg-putzplan.apk)**
+- **Heute:** Wer ist diese Woche mit was dran? Wähl deinen Namen aus und du siehst sofort *deine* Aufgaben, das nächste Bad und die kommenden Wochen. Erledigtes hakst du ab.
+- **Tauschen:** Tipp auf einen Namen → wer übernimmt? Als Vertretung oder als echter Tausch („dafür machst du meinen Müll in KW 3“). Aufgaben können auch mal entfallen.
+- **Anpassen:** Mitbewohner (Name, Farbe, Emoji, Ein-/Auszug), Aufgaben, Reihenfolge, Bad, Titel und Hinweis-Kasten – alles in der App, ohne Programmieren.
+- **Teilen ohne Server:** Änderungen gehen als Link in den WG-Chat. Wer ihn antippt, sieht vorher, was sich ändert, und übernimmt den Plan.
+- **Monat / Jahr:** Die Übersicht wie auf dem Poster – inkl. Druckansicht (A4 quer, als PDF) und „Wer macht wie viel?“.
+- **Erinnern:** Persönlicher Kalender zum Abonnieren (iPhone, Google, …) mit Erinnerungen montags um 9:00 und ans Bad.
+- **Android-App:** Dieselbe App als APK mit echten Handy-Benachrichtigungen, eigenen Erinnerungszeiten (z. B. schon am Sonntagabend) und „✅ Erledigt“-Knopf direkt in der Benachrichtigung. Download: **[wg-putzplan.apk](https://github.com/TheHitman3D/WG-Plan/releases/latest/download/wg-putzplan.apk)**
 - **Wochenplan teilen:** Ein Tipp kopiert den Plan der Woche als Text für WhatsApp.
 - Installierbar auf dem Homescreen und funktioniert auch offline.
 
@@ -26,10 +29,23 @@ Die Tests (`test/schedule.test.mjs`) prüfen jede einzelne Woche und jeden Bad-M
 
 ## Anpassen
 
-Alles Wichtige steht in [`js/config.js`](js/config.js):
+### In der App (empfohlen)
 
-- **Namen & Farben** – `people`
-- **Erinnerungszeiten** – `reminders`
+Tab **Anpassen**. Alles, was man dort ändert, gilt sofort auf dem eigenen Handy. Damit die anderen es bekommen: **„An die WG schicken“** → WhatsApp öffnet sich mit einer Zusammenfassung und einem Link. Wer den Link antippt, sieht, was sich ändert, und tippt auf „Übernehmen“. Bis dahin erinnert ein grüner Hinweis daran, dass die Änderung noch nicht geteilt ist.
+
+- Änderungen an der **Reihenfolge**, beim **Einzug/Auszug** und bei **neuen/entfallenen Aufgaben** gelten ab einer gewählten Woche – die Wochen davor bleiben, wie sie waren.
+- Gibt es mehrere Stände, gewinnt der neueste. Ein älterer Link warnt vorher.
+- Wo die Android-App installiert ist, öffnet „In der App öffnen“ den Link direkt in der App. Sonst: Link kopieren → in der App unter Anpassen einfügen.
+
+### Für Webseite und Kalender-Abos
+
+Die Webseite und die Kalender-Abos kennen nur [`js/config.js`](js/config.js). Damit sie einen geänderten Plan bekommen: in der App **Anpassen → Für die Webseite → config.js kopieren**, auf GitHub `js/config.js` öffnen, alles ersetzen, committen. Wer die Datei von Hand ändert, setzt `updatedAt` auf die aktuelle Zeit – sonst behalten Handys mit einem neueren Stand ihren.
+
+In `config.js` stehen u. a.:
+
+- **Namen & Farben** – `people`, **Aufgaben** – `tasks` (optional mit `from`/`until`), **Bad** – `bath`
+- **Reihenfolge** – `start`, `rotation`, `bathAnchor`, ab einer Woche geändert: `changes`
+- **Standard-Erinnerungen** – `reminders` (jeder kann in der App eigene Zeiten einstellen)
 - **Tausch / Vertretung** – `overrides`. Beispiel: Jannik ist ab dem 27.12. in Holland und Erik übernimmt den Spüler in KW 53:
 
   ```js
@@ -38,7 +54,7 @@ Alles Wichtige steht in [`js/config.js`](js/config.js):
   ],
   ```
 
-  `date` ist irgendein Tag der betroffenen Woche (beim Bad: irgendein Tag des Monats, `task: 'bad'`). Getauschte Einträge bekommen ein ⇄ in der App, und die Kalender-Abos aktualisieren sich automatisch.
+  `date` ist irgendein Tag der betroffenen Woche (beim Bad: irgendein Tag des Monats, `task: 'bad'`), `person: null` = entfällt. Getauschte Einträge bekommen ein ⇄ in der App.
 
 ## Entwickeln
 
@@ -52,11 +68,14 @@ npm run preview   # fertige Seite inkl. Kalender-Abos bauen und starten
 
 | Datei | Inhalt |
 |---|---|
-| `js/config.js` | Einstellungen der WG |
-| `js/schedule.js` | Wer ist wann dran (Rotation, Bad, Tausch) |
+| `js/config.js` | Einstellungen der WG (Stand der Webseite) |
+| `js/schedule.js` | Wer ist wann dran (Rotation, Änderungen ab Datum, Bad, Tausch) |
+| `js/plan.js` | Plan prüfen, bearbeiten, als Link teilen, Unterschiede beschreiben |
 | `js/ics.js` | Kalender-Export (.ics mit Erinnerungen) |
-| `js/app.js` | Oberfläche |
-| `js/native.js` | Android: Benachrichtigungen, Zurück-Taste, Plan-Updates |
+| `js/app.js` | Oberfläche: Heute, Monat, Jahr, Erinnern |
+| `js/edit.js`, `js/sheets.js` | Anpassen-Tab, Dialoge für Tausch und Plan-Links |
+| `js/store.js`, `js/ui.js` | Speicher auf dem Gerät, kleine UI-Bausteine |
+| `js/native.js` | Android: Benachrichtigungen, Plan-Links, Zurück-Taste |
 | `scripts/build.mjs` | baut `_site/` inkl. `ics/all.ics`, `ics/<name>.ics` (mit `--app`: `www/` für die Android-App) |
 | `android/` | Android-Projekt (Capacitor) |
 
@@ -66,8 +85,8 @@ npm run preview   # fertige Seite inkl. Kalender-Abos bauen und starten
 
 Installieren: Link am Handy öffnen → herunterladen → öffnen. Beim ersten Mal fragt Android, ob der Browser „Apps aus unbekannten Quellen“ installieren darf – einmal erlauben. Danach in der App den eigenen Namen wählen und Benachrichtigungen erlauben.
 
-- Die Erinnerungen plant die App direkt auf dem Handy (ein Jahr im Voraus, auch ohne Internet). Uhrzeiten und Texte kommen aus `reminders` in `js/config.js`.
-- Tausch-Einträge (`overrides`) holt sich die App beim Öffnen von der Webseite – dafür muss keine neue APK installiert werden.
+- Die Erinnerungen plant die App direkt auf dem Handy (ein Jahr im Voraus, auch ohne Internet). Standard sind die Zeiten aus `reminders` in `js/config.js`, unter „Erinnern → Zeiten anpassen“ stellt jeder seine eigenen ein. Abgehakte Aufgaben melden sich nicht mehr.
+- Plan-Änderungen kommen per Link aus dem WG-Chat oder beim Öffnen von der Webseite – dafür muss keine neue APK installiert werden.
 - Jeder Push auf `main`, der die App betrifft, baut über `.github/workflows/android.yml` eine neue APK und veröffentlicht sie als Release. Der Link oben zeigt immer auf die neueste Version.
 
 ### Signatur-Schlüssel (einmalig)

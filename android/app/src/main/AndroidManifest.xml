@@ -23,6 +23,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Plan-Links aus dem WG-Chat: wgputzplan://plan?d=… (über den Knopf auf der Webseite) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="wgputzplan" android:host="plan" />
+            </intent-filter>
+
+            <!-- …und direkt https://thehitman3d.github.io/WG-Plan/#plan=… (Android fragt dann, womit öffnen) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="thehitman3d.github.io" android:pathPrefix="/WG-Plan" />
+            </intent-filter>
+
         </activity>
 
         <provider
